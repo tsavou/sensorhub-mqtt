@@ -2,9 +2,7 @@
 
 Séance 07 — organiser et fiabiliser les messages MQTT.
 
-Broker : celui de la séance 06 (`cd ../sensorhub-broker && docker compose up -d`).
-
-## Questions
+## Étape 1
 
 **1. Pourquoi mettre le lieu de l'objet (« salon », « serre nord ») dans le payload plutôt que dans le topic ?**
 
@@ -22,6 +20,8 @@ J'ai reçu les deux messages telemetry (device-01 et device-02) mais pas le stat
 
 `+` remplace un seul niveau, alors que `#` remplace tous les niveaux qui suivent (et doit être à la fin). Par exemple `serre/+/status` pour le statut de tous les objets, et `serre/device-01/#` pour tous les messages de device-01.
 
+## Étape 2
+
 **5. `{"t": "21,5"}` est du JSON valide, et le broker l'a accepté. En quoi ne respecte-t-il pas le contrat, et qui doit le détecter ?**
 
 Il manque `v` et `ts`, le champ s'appelle `t` au lieu de `temperature`, et la valeur est du texte avec une virgule au lieu d'un nombre. Dans mon test le broker l'a transmis sans rien dire car il ne lit pas le contenu, c'est donc à l'appli qui reçoit de vérifier le message et de l'ignorer.
@@ -38,7 +38,7 @@ C'est la version du format. Comme ça si on fait évoluer le format plus tard, l
 
 Je choisirais du binaire : le même message fait environ 15 octets au lieu de 70 en JSON, donc sur un réseau facturé à l'octet ça revient bien moins cher. Par contre on perd la lisibilité et il faut un fichier `.proto` et du code généré des deux côtés.
 
-### Manipulations de l'étape 3
+## Étape 3
 
 **Preuve 1** : je publie `online` en retenu, puis je m'abonne après coup et je le reçois direct. Sans `-r`, l'abonné qui arrive après ne reçoit rien.
 
@@ -66,26 +66,18 @@ Non, je l'ai vu avec Ctrl+D : la déconnexion est propre donc le broker n'envoie
 
 Quand les mesures sont envoyées souvent (toutes les 5 ou 10 s par exemple) : si une se perd, la suivante arrive juste après et la température n'a quasiment pas changé.
 
-## Étape 4 — Contrat MQTT
+## Étape 4
 
 Voir [docs/mqtt-contract.md](docs/mqtt-contract.md).
 
-## Étape 5 — Mini-flotte simulée
+## Étape 5
 
 ### Palier A — Trois capteurs
-
-Lancer les 3 capteurs (un par terminal, ou en arrière-plan avec `&`) depuis le dossier du projet :
 
 ```bash
 ./simulateur/capteur.sh thermo-01 salon
 ./simulateur/capteur.sh thermo-02 cuisine
 ./simulateur/capteur.sh thermo-03 chambre
-```
-
-Voir les mesures :
-
-```bash
-docker exec mosquitto mosquitto_sub -t 'sensorhub/+/telemetry' -v
 ```
 
 Pourquoi la connexion reste ouverte : la boucle envoie ses mesures ligne par ligne dans un seul `mosquitto_pub -l` qui ne se ferme jamais, donc il n'y a qu'une connexion et le testament part bien si elle coupe brutalement.
@@ -96,16 +88,7 @@ Pourquoi la connexion reste ouverte : la boucle envoie ses mesures ligne par lig
 
 ### Palier B — Détecter les pannes
 
-```bash
-# les 3 statuts s'affichent direct grâce au retenu
-mq mosquitto_sub -t 'sensorhub/+/status' -v
-# couper thermo-02 brutalement
-docker exec mosquitto pkill -9 -f thermo-02
-# le relancer
-./simulateur/capteur.sh thermo-02 cuisine
-```
-
-**Preuve 4** : les 3 statuts au démarrage, `offline` après le `pkill -9`, puis `online` quand je le relance. Ensuite je l'arrête avec Ctrl+C et rien ne s'affiche.
+**Preuve 4** : les 3 statuts au démarrage, `offline` après `docker exec mosquitto pkill -9 -f thermo-02`, puis `online` quand je le relance. Ensuite je l'arrête avec Ctrl+C et rien ne s'affiche.
 
 ![Preuve 4](preuves/preuve-4-superviseur.png)
 
@@ -114,24 +97,11 @@ Pourquoi Ctrl+C n'affiche pas `offline` : Ctrl+C arrête mon script, le `mosquit
 ### Palier C — Alerte et message invalide
 
 ```bash
-# alerte au-dessus de 24 °C
-./simulateur/superviseur.sh 24
-# message invalide publié à la main
-docker exec mosquitto mosquitto_pub -t sensorhub/thermo-01/telemetry -m '{"t":"21,5"}'
+./simulateur/superviseur.sh 24   # alerte au-dessus de 24 °C
 ```
 
 Pourquoi le réseau est une entrée non fiable : le broker transmet n'importe quel message sans vérifier son contenu, donc je peux recevoir un message mal formé, en double, en retard ou venant de n'importe qui. C'est à mon appli de vérifier chaque message et de ne pas planter dessus.
 
 ### Palier D (bonus) — Commande et accusé
 
-Le capteur écoute `sensorhub/<id>/cmd` en QoS 1 sur une 2e connexion (`<id>-cmd`) et répond sur `ack`. La commande règle la période de mesure en secondes.
-
-```bash
-# terminal 1 : voir les commandes et les acks
-mq mosquitto_sub -t 'sensorhub/thermo-01/#' -v
-# terminal 2 : envoyer 2 fois la même commande
-mq mosquitto_pub -t sensorhub/thermo-01/cmd -q 1 -m '{"v":1,"ts":"2026-12-09T16:00:00Z","cmd_id":"c-001","interval":2}'
-mq mosquitto_pub -t sensorhub/thermo-01/cmd -q 1 -m '{"v":1,"ts":"2026-12-09T16:00:00Z","cmd_id":"c-001","interval":2}'
-```
-
-Je reçois 2 acks et la période reste à 2 s : comme la commande dit « régler à 2 s », la recevoir deux fois ne change rien.
+Le capteur écoute `sensorhub/<id>/cmd` en QoS 1 sur une 2e connexion (`<id>-cmd`) et répond sur `ack`. La commande règle la période de mesure en secondes. En envoyant 2 fois la même commande, je reçois 2 acks et la période reste la même : comme la commande dit « régler à N s », la recevoir deux fois ne change rien.
