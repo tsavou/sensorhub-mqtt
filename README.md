@@ -110,3 +110,14 @@ docker exec mosquitto pkill -9 -f thermo-02
 ![Preuve 4](preuves/preuve-4-superviseur.png)
 
 Pourquoi Ctrl+C n'affiche pas `offline` : Ctrl+C arrête mon script, le `mosquitto_pub` dans le conteneur reçoit juste la fin de son entrée et se déconnecte proprement, donc le broker n'envoie pas le testament et le statut reste `online` alors que le capteur est arrêté.
+
+### Palier C — Alerte et message invalide
+
+```bash
+# alerte au-dessus de 24 °C
+./simulateur/superviseur.sh 24
+# message invalide publié à la main
+docker exec mosquitto mosquitto_pub -t sensorhub/thermo-01/telemetry -m '{"t":"21,5"}'
+```
+
+Pourquoi le réseau est une entrée non fiable : le broker transmet n'importe quel message sans vérifier son contenu, donc je peux recevoir un message mal formé, en double, en retard ou venant de n'importe qui. C'est à mon appli de vérifier chaque message et de ne pas planter dessus.
