@@ -93,3 +93,20 @@ Pourquoi la connexion reste ouverte : la boucle envoie ses mesures ligne par lig
 **Preuve 3** : un abonné `sensorhub/+/telemetry` qui reçoit les mesures des 3 capteurs.
 
 ![Preuve 3](preuves/preuve-3-telemetry.png)
+
+### Palier B — Détecter les pannes
+
+```bash
+# les 3 statuts s'affichent direct grâce au retenu
+mq mosquitto_sub -t 'sensorhub/+/status' -v
+# couper thermo-02 brutalement
+docker exec mosquitto pkill -9 -f thermo-02
+# le relancer
+./simulateur/capteur.sh thermo-02 cuisine
+```
+
+**Preuve 4** : les 3 statuts au démarrage, `offline` après le `pkill -9`, puis `online` quand je le relance. Ensuite je l'arrête avec Ctrl+C et rien ne s'affiche.
+
+![Preuve 4](preuves/preuve-4-superviseur.png)
+
+Pourquoi Ctrl+C n'affiche pas `offline` : Ctrl+C arrête mon script, le `mosquitto_pub` dans le conteneur reçoit juste la fin de son entrée et se déconnecte proprement, donc le broker n'envoie pas le testament et le statut reste `online` alors que le capteur est arrêté.
