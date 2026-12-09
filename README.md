@@ -37,3 +37,31 @@ C'est la version du format. Comme ça si on fait évoluer le format plus tard, l
 **8. Pour des capteurs LoRaWAN qui envoient une mesure par heure sur un réseau facturé à l'octet, choisiriez-vous JSON ou binaire ? Pourquoi ?**
 
 Je choisirais du binaire : le même message fait environ 15 octets au lieu de 70 en JSON, donc sur un réseau facturé à l'octet ça revient bien moins cher. Par contre on perd la lisibilité et il faut un fichier `.proto` et du code généré des deux côtés.
+
+### Manipulations de l'étape 3
+
+**Preuve 1** : je publie `online` en retenu, puis je m'abonne après coup et je le reçois direct. Sans `-r`, l'abonné qui arrive après ne reçoit rien.
+
+![Preuve 1](preuves/preuve-1-retenu.png)
+
+**Preuve 2** : l'objet est connecté avec un testament, `pkill -9` le coupe et le broker publie `offline` à sa place. Avec Ctrl+D par contre, rien ne s'affiche.
+
+![Preuve 2](preuves/preuve-2-testament.png)
+
+**QoS** : avec `-q 1` des deux côtés, l'abonné reçoit `PUBLISH (q1)` et renvoie un `PUBACK`, et le publieur reçoit aussi un `PUBACK`. Si je relance l'abonné sans `-q 1`, la commande arrive en `q0` et l'abonné n'envoie plus de `PUBACK` (le publieur en reçoit quand même un du broker).
+
+**9. Pourquoi QoS 1 impose-t-il de tolérer les doublons ? Quelle formulation de commande est tolérante : « monter de 1 °C » ou « régler à 20 °C » ?**
+
+En QoS 1, si l'accusé de réception se perd, le message est renvoyé, donc il peut arriver deux fois. « Régler à 20 °C » est tolérante car reçue deux fois on reste à 20 °C, alors qu'avec « monter de 1 °C » on monterait de 2 °C.
+
+**10. Pourquoi le statut online est-il publié en retenu, alors qu'un flux de mesures ne l'est généralement pas ?**
+
+Le statut c'est un état, l'appli doit le connaître dès qu'elle s'ouvre sans attendre que l'objet republie. Pour les mesures, une nouvelle arrive toutes les quelques secondes donc garder la dernière n'apporte pas grand-chose.
+
+**11. Le testament se déclenche-t-il quand un objet se déconnecte proprement ? Que doit alors publier l'objet lui-même ?**
+
+Non, je l'ai vu avec Ctrl+D : la déconnexion est propre donc le broker n'envoie rien. L'objet doit publier lui-même `offline` en retenu avant de se déconnecter.
+
+**12. Dans quel cas une mesure de température peut-elle rester en QoS 0 sans conséquence ?**
+
+Quand les mesures sont envoyées souvent (toutes les 5 ou 10 s par exemple) : si une se perd, la suivante arrive juste après et la température n'a quasiment pas changé.
