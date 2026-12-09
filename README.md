@@ -121,3 +121,17 @@ docker exec mosquitto mosquitto_pub -t sensorhub/thermo-01/telemetry -m '{"t":"2
 ```
 
 Pourquoi le réseau est une entrée non fiable : le broker transmet n'importe quel message sans vérifier son contenu, donc je peux recevoir un message mal formé, en double, en retard ou venant de n'importe qui. C'est à mon appli de vérifier chaque message et de ne pas planter dessus.
+
+### Palier D (bonus) — Commande et accusé
+
+Le capteur écoute `sensorhub/<id>/cmd` en QoS 1 sur une 2e connexion (`<id>-cmd`) et répond sur `ack`. La commande règle la période de mesure en secondes.
+
+```bash
+# terminal 1 : voir les commandes et les acks
+mq mosquitto_sub -t 'sensorhub/thermo-01/#' -v
+# terminal 2 : envoyer 2 fois la même commande
+mq mosquitto_pub -t sensorhub/thermo-01/cmd -q 1 -m '{"v":1,"ts":"2026-12-09T16:00:00Z","cmd_id":"c-001","interval":2}'
+mq mosquitto_pub -t sensorhub/thermo-01/cmd -q 1 -m '{"v":1,"ts":"2026-12-09T16:00:00Z","cmd_id":"c-001","interval":2}'
+```
+
+Je reçois 2 acks et la période reste à 2 s : comme la commande dit « régler à 2 s », la recevoir deux fois ne change rien.
