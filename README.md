@@ -65,3 +65,31 @@ Non, je l'ai vu avec Ctrl+D : la déconnexion est propre donc le broker n'envoie
 **12. Dans quel cas une mesure de température peut-elle rester en QoS 0 sans conséquence ?**
 
 Quand les mesures sont envoyées souvent (toutes les 5 ou 10 s par exemple) : si une se perd, la suivante arrive juste après et la température n'a quasiment pas changé.
+
+## Étape 4 — Contrat MQTT
+
+Voir [docs/mqtt-contract.md](docs/mqtt-contract.md).
+
+## Étape 5 — Mini-flotte simulée
+
+### Palier A — Trois capteurs
+
+Lancer les 3 capteurs (un par terminal, ou en arrière-plan avec `&`) depuis le dossier du projet :
+
+```bash
+./simulateur/capteur.sh thermo-01 salon
+./simulateur/capteur.sh thermo-02 cuisine
+./simulateur/capteur.sh thermo-03 chambre
+```
+
+Voir les mesures :
+
+```bash
+docker exec mosquitto mosquitto_sub -t 'sensorhub/+/telemetry' -v
+```
+
+Pourquoi la connexion reste ouverte : la boucle envoie ses mesures ligne par ligne dans un seul `mosquitto_pub -l` qui ne se ferme jamais, donc il n'y a qu'une connexion et le testament part bien si elle coupe brutalement.
+
+**Preuve 3** : un abonné `sensorhub/+/telemetry` qui reçoit les mesures des 3 capteurs.
+
+![Preuve 3](preuves/preuve-3-telemetry.png)
